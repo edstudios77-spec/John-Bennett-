@@ -3,46 +3,50 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <!-- Backend API base URL. Overridden per environment at deploy time (Phase 12). -->
   <meta name="api-base-url" content="http://localhost:8000/api/v1">
   <title>AI MT5 Trading Platform</title>
   <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">◆</span>
-      <span class="brand-name">AI MT5 Trading Platform</span>
+  <div class="app" id="app" data-nav-open="false">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <span class="brand-mark" aria-hidden="true">◆</span>
+        <span>AI MT5 Platform</span>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-footer">
+        Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button type="button" class="btn icon ghost menu-toggle" id="menu-toggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
+        <h1 class="topbar-title" id="page-title">Overview</h1>
+        <div class="topbar-spacer"></div>
+        <div class="topbar-status">
+          <span class="badge" id="estop-badge" hidden></span>
+          <span class="badge" id="env-badge" title="Trading environment">ENV: …</span>
+          <span class="badge" id="backend-badge" title="Backend API connection"><span class="badge-dot"></span><span class="badge-label">API</span></span>
+          <span class="badge" id="mt5-badge" title="MT5 connection arrives in Phase 5"><span class="badge-dot"></span><span class="badge-label">MT5 offline</span></span>
+        </div>
+      </header>
+
+      <div class="sample-banner" role="note">
+        <strong>SAMPLE DATA</strong>
+        <span>Prices, account values, trades and signals in this build are generated for interface testing. They are not live MT5 data. No orders can be placed.</span>
+      </div>
+
+      <main class="content stack" id="view" tabindex="-1"></main>
     </div>
-    <div class="env-badge" id="env-badge" title="Trading environment">Environment: unknown</div>
-  </header>
-
-  <main class="container">
-    <section class="card" aria-labelledby="status-title">
-      <div class="card-header">
-        <h1 id="status-title">System status</h1>
-        <button type="button" class="btn" id="refresh-btn">Check again</button>
-      </div>
-
-      <div class="status-row">
-        <span class="status-dot" id="status-dot" data-state="loading" aria-hidden="true"></span>
-        <span id="status-text" role="status" aria-live="polite">Checking backend connection…</span>
-      </div>
-
-      <dl class="details" id="status-details" hidden>
-        <div><dt>API</dt><dd id="detail-api"></dd></div>
-        <div><dt>Version</dt><dd id="detail-version"></dd></div>
-        <div><dt>Environment</dt><dd id="detail-env"></dd></div>
-        <div><dt>Live trading</dt><dd id="detail-live"></dd></div>
-        <div><dt>Server time (UTC)</dt><dd id="detail-time"></dd></div>
-        <div><dt>Response time</dt><dd id="detail-latency"></dd></div>
-      </dl>
-    </section>
-
-    <p class="footnote">
-      Phase 1 foundation. No market data or trading features are active yet.
-    </p>
-  </main>
+  </div>
 
   <script type="module" src="js/app.js"></script>
 </body>

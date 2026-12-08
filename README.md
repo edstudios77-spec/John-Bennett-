@@ -4,8 +4,10 @@ A web-based trading platform that connects to MetaTrader 5. It is planned to
 provide market analysis, rule-based strategies, AI-assisted signal review, an
 independent risk manager and automated execution.
 
-> **Status: Phase 1 of 12 (foundation).** There is no market data, strategy or
-> trading functionality yet. Live trading is disabled by default and must stay
+> **Status: Phase 2 of 12 (interface).** The full interface is built, with all
+> 13 pages. Everything it shows except the backend status is **generated sample data**,
+> labelled as such on screen. No MT5 connection, real market data or order
+> execution exists yet. Live trading is disabled by default and must stay
 > disabled until all safety phases have passed.
 
 ## Architecture
@@ -32,10 +34,20 @@ The Python backend is the single authority for order execution. See
 │   ├── tests/            pytest suite
 │   ├── main.py           app factory / ASGI entry point
 │   └── __main__.py       `python -m backend` launcher
-├── frontend/             static site, no build step
-│   ├── index.html
-│   ├── css/  js/  pages/  components/  assets/
-│   └── tests/            Node built-in test runner
+├── frontend/             static single-page app, no build step
+│   ├── index.html        app shell (sidebar, topbar, sample-data banner)
+│   ├── css/              main (tokens), layout, components, pages
+│   ├── js/
+│   │   ├── app.js        bootstrap: navigation, router, status badges
+│   │   ├── routes.js     the 13 pages and sidebar groups
+│   │   ├── api.js, config.js
+│   │   ├── core/         pure logic: indicators, sample data, router, store, risk math, previews
+│   │   ├── components/   UI kit (cards, tables, forms, modal, toasts) and chart wrapper
+│   │   ├── services/     backend health polling, browser-stored state
+│   │   └── pages/        one module per page
+│   ├── vendor/           TradingView Lightweight Charts (Apache-2.0)
+│   ├── assets/
+│   └── tests/            unit tests (node:test) and e2e/ browser smoke test
 ├── mt5/experts/          optional MQL5 code (only if ever needed)
 ├── docs/                 architecture and progress documentation
 ├── scripts/              operational scripts (later phases)
@@ -115,10 +127,16 @@ uvicorn backend.main:app --reload
 python -m http.server 5500 --directory frontend
 ```
 
-Open http://localhost:5500. The status card turns green with
-"Backend connected" when the frontend reaches the API. If the backend is
-stopped, it shows a red "Backend not reachable" message. Use **Check again**
-to retry.
+Open http://localhost:5500. The topbar badge shows **API online** when the
+frontend reaches the backend and **API offline** when it does not. The full
+status card, with **Check again**, is under **Settings → System status**.
+The purple banner and "Sample" badges mark generated data. The **MT5 offline**
+badge is real: no terminal is connected until Phase 5.
+
+The interface works even when the backend is offline, because Phase 2 pages use
+browser-side sample data. Strategies, risk profile, notifications and settings
+you edit are saved in the browser's localStorage. Reset them under
+**Settings → Local data**.
 
 The frontend reads the API address from the `api-base-url` meta tag in
 `frontend/index.html`. The backend only accepts browser requests from origins
@@ -132,10 +150,25 @@ Backend:
 pytest
 ```
 
-Frontend (from the `frontend` folder):
+Frontend unit tests (from the `frontend` folder):
 
 ```bash
 npm test
+```
+
+Frontend browser smoke test. This needs Playwright and Chromium, and the
+backend and frontend must both be running:
+
+```bash
+npm i -D playwright
+```
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
 ```
 
 ## Configuration reference

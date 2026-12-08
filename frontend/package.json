@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Static HTML/CSS/JS frontend. No build step; package.json only configures tests.",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e/smoke.cjs"
   }
 }
