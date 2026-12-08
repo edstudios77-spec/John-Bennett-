@@ -4,20 +4,20 @@ A web-based trading platform that connects to MetaTrader 5. It is planned to
 provide market analysis, rule-based strategies, AI-assisted signal review, an
 independent risk manager and automated execution.
 
-> **Status: Phase 3 of 12 (backend API).** The interface (13 pages) and a REST + WebSocket API
-> with authentication, roles, validation, audit logging and an emergency stop are built.
-> Market and account data are **generated mock data**, labelled `source: MOCK` and
+> **Status: Phase 4 of 12 (database).** The interface (13 pages), a REST + WebSocket API, and a
+> MySQL 8 database (20 tables, Alembic migrations) are built. Accounts, strategies, risk settings,
+> notifications, the emergency stop and the audit trail now survive restarts; MT5 passwords are
+> stored encrypted. Market and account data are **generated mock data**, labelled `source: MOCK` and
 > `is_live: false` everywhere. No MT5 connection, real market data or order execution exists yet:
-> order endpoints validate and audit requests, then refuse them. Data is kept in memory
-> until the MySQL phase (4), so it resets when the server restarts. Live trading is disabled
-> by default and must stay disabled until all safety phases have passed.
+> order endpoints validate and audit requests, then refuse them. Live trading is disabled by default
+> and must stay disabled until all safety phases have passed.
 
 ## Architecture
 
 ```
 Browser (HTML/CSS/JS)  ──REST / WebSocket──▶  FastAPI backend  ──▶  Trading core  ──▶  MT5 connector  ──▶  MetaTrader 5
                                                      │
-                                                     └──▶ MySQL (Phase 4)
+                                                     └──▶ MySQL 8 (SQLAlchemy + Alembic)
 ```
 
 The Python backend is the single authority for order execution. See
@@ -35,7 +35,8 @@ The Python backend is the single authority for order execution. See
 │   ├── auth/             password hashing (Argon2id) and tokens (JWT)
 │   ├── schemas/          Pydantic request/response contracts
 │   ├── services/         business logic (auth, market, strategies, risk, orders, ...)
-│   ├── repositories/     data access (in memory now; SQLAlchemy in Phase 4)
+│   ├── db/               SQLAlchemy models (20 tables), sessions, migrations/, seed script
+│   ├── repositories/     data access (SQLAlchemy), returns domain objects
 │   ├── domain/           internal data models
 │   ├── engine/           trading core; market_data/ has the mock provider
 │   ├── websocket/        connection manager and channel publishing
@@ -58,11 +59,13 @@ The Python backend is the single authority for order execution. See
 │   ├── assets/
 │   └── tests/            unit tests (node:test) and e2e/ browser smoke test
 ├── mt5/experts/          optional MQL5 code (only if ever needed)
-├── docs/                 architecture, API reference and progress documentation
+├── docs/                 architecture, API, database and progress documentation
 ├── scripts/              operational scripts (later phases)
 ├── requirements.txt      runtime Python dependencies
 ├── requirements-dev.txt  + test dependencies
 ├── .env.example          configuration template
+├── alembic.ini           migration configuration (reads DATABASE_URL from .env)
+├── docker-compose.yml    local MySQL 8 for development
 └── pytest.ini
 ```
 
@@ -113,6 +116,30 @@ cp .env.example .env
 (Windows: `copy .env.example .env`.) Edit `.env` if you need other ports or
 origins. Never commit `.env`.
 
+**4. Choose a database**
+
+Without `DATABASE_URL`, development uses a local SQLite file (`data/dev.sqlite3`), so
+no database server is needed. To use MySQL 8 (required for staging and production):
+
+```bash
+docker compose up -d mysql
+```
+
+Then set `DATABASE_URL` in `.env` as shown in `.env.example`. Migrations run
+automatically at startup in development. Elsewhere run them yourself, after a backup:
+
+```bash
+alembic upgrade head
+```
+
+Optional development data (three users, an example strategy, notifications):
+
+```bash
+python -m backend.db.seed
+```
+
+Set `SECRET_KEY` in `.env` so logins survive restarts. See [docs/database.md](docs/database.md).
+
 ## Running
 
 **Backend** (http://127.0.0.1:8000):
@@ -124,7 +151,7 @@ python -m backend
 Or run uvicorn directly:
 
 ```bash
-uvicorn backend.main:app --reload
+uvicorn backend.main:create_app --factory --reload
 ```
 
 - Health check: http://127.0.0.1:8000/api/v1/health
@@ -135,7 +162,6 @@ To try the API in Swagger: open the docs and register with **POST /auth/register
 (the first account becomes admin). Log in with **POST /auth/login**, copy the
 `access_token`, and paste it into **Authorize**. Without `SECRET_KEY` in `.env`,
 development uses a random key, so you need to log in again after each restart.
-Accounts and data are held in memory until Phase 4, so they also reset on restart.
 
 **Frontend** (http://localhost:5500), in a second terminal:
 
@@ -150,7 +176,7 @@ The purple banner and "Sample" badges mark generated data. The **MT5 offline**
 badge is real: no terminal is connected until Phase 5.
 
 The interface works even when the backend is offline, because its pages still use
-browser-side sample data. They switch to the API in Phase 4, together with persistent storage. Strategies, risk profile, notifications and settings
+browser-side sample data. They switch to the API in Phase 5, when real MT5 data is available. Strategies, risk profile, notifications and settings
 you edit are saved in the browser's localStorage. Reset them under
 **Settings → Local data**.
 
@@ -160,10 +186,16 @@ listed in `CORS_ORIGINS`.
 
 ## Tests
 
-Backend:
+Backend (each test gets a fresh database built by the real migrations):
 
 ```bash
 pytest
+```
+
+The same suite against MySQL (use an empty, dedicated test database: it is wiped):
+
+```bash
+TEST_DATABASE_URL="mysql+pymysql://trading:change-me-local-only@127.0.0.1:3306/trading_test?charset=utf8mb4" pytest
 ```
 
 Frontend unit tests (from the `frontend` folder):
@@ -202,6 +234,11 @@ npm run test:e2e
 | `ACCESS_TOKEN_MINUTES` / `REFRESH_TOKEN_DAYS` | 15 / 7 | Token lifetimes |
 | `ALLOW_REGISTRATION` | true | Initial value. Admins can change it at runtime |
 | `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW_SECONDS` | 10 / 300 | Failed logins allowed per IP and email in the window |
+| `DATABASE_URL` | (SQLite file in development) | MySQL URL. Required outside development |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 5 / 10 | Connection pool |
+| `DB_POOL_TIMEOUT_SECONDS` / `DB_POOL_RECYCLE_SECONDS` | 10 / 1800 | Wait for a connection; renew connections before MySQL closes them |
+| `DB_AUTO_MIGRATE` | on in development | Apply migrations at startup. Off elsewhere: the server refuses to start on an old schema |
+| `CREDENTIALS_KEYS` | (temporary in development) | Fernet key(s) encrypting stored MT5 passwords. Required outside development |
 | `DATA_MODE` | mock | `mock`: generated data, development only. `mt5`: the connector (Phase 5) |
 | `MOCK_TICK_INTERVAL_SECONDS` | 1.0 | How often mock quotes stream over WebSocket |
 | `WS_AUTH_TIMEOUT_SECONDS` / `WS_MAX_SUBSCRIPTIONS` | 10 / 50 | WebSocket limits |

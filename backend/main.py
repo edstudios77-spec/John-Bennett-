@@ -2,7 +2,7 @@
 
 Run from the project root:
     python -m backend
-or  uvicorn backend.main:app --reload
+or  uvicorn backend.main:create_app --factory --reload
 """
 
 import asyncio
@@ -45,14 +45,15 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     async def lifespan(app: FastAPI):
         services.events.bind_loop(asyncio.get_running_loop())
         ticker = asyncio.create_task(run_ticker(services, settings.mock_tick_interval_seconds))
-        logger.info("Starting %s v%s (env=%s, data_mode=%s, live_trading_enabled=%s)", settings.app_name, __version__,
-                    settings.app_env.value, settings.data_mode.value, settings.live_trading_enabled)
+        logger.info("Starting %s v%s (env=%s, data_mode=%s, database=%s, live_trading_enabled=%s)", settings.app_name, __version__,
+                    settings.app_env.value, settings.data_mode.value, services.db.dialect, settings.live_trading_enabled)
         try:
             yield
         finally:
             ticker.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await ticker
+            services.db.dispose()  # close pooled connections cleanly
 
     app = FastAPI(
         title=settings.app_name,
@@ -80,6 +81,3 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.add_middleware(RequestContextMiddleware)
     app.include_router(api_router, prefix=settings.api_prefix)
     return app
-
-
-app = create_app()

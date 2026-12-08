@@ -38,6 +38,7 @@ def test_openapi_docs_available(client):
 
 
 def test_custom_prefix_is_respected():
-    client = TestClient(create_app(Settings(_env_file=None, api_prefix="api/v2/")))
+    from backend.tests.conftest import make_settings
+    client = TestClient(create_app(make_settings(api_prefix="api/v2/")))
     assert client.get("/api/v2/health").status_code == 200
     assert client.get("/api/v1/health").status_code == 404

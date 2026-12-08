@@ -17,6 +17,7 @@ class HealthResponse(BaseModel):
     version: str
     environment: str
     data_mode: str
+    database: str
     live_trading_enabled: bool
     server_time_utc: datetime
 
@@ -24,8 +25,11 @@ class HealthResponse(BaseModel):
 @router.get("/health", response_model=HealthResponse, summary="Service health check")
 def health(request: Request, settings: Settings = Depends(get_settings)) -> HealthResponse:
     settings = getattr(request.app.state, "settings", settings)
+    services = getattr(request.app.state, "services", None)
+    db_ok = services.db.ping() if services else False
     return HealthResponse(
-        status="ok",
+        status="ok" if db_ok else "degraded",
+        database="ok" if db_ok else "unavailable",
         app_name=settings.app_name,
         version=__version__,
         environment=settings.app_env.value,

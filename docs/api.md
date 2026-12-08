@@ -1,4 +1,4 @@
-# API reference (Phase 3)
+# API reference
 
 The interactive contract is generated from the code and always current:
 
@@ -41,6 +41,7 @@ Every error has the same shape:
 | 422 | `VALIDATION_FAILED` | Input failed validation. `details` lists each problem |
 | 429 | `RATE_LIMITED` | Too many attempts. See the `Retry-After` header |
 | 501 | `FEATURE_NOT_AVAILABLE` | Arrives in a later phase. `details.phase` says which |
+| 503 | `SERVICE_UNAVAILABLE` | The database could not be reached after retries. Nothing was half-written. Try again |
 | 500 | `INTERNAL_ERROR` | Unexpected. Internals are logged, never returned |
 
 ## Authentication
@@ -68,15 +69,16 @@ Passwords are hashed with Argon2id. Refresh tokens are stored only as SHA-256 ha
 
 | Group | Paths |
 |---|---|
-| System | `GET /health`, `GET /dashboard/summary`, `GET/PUT /settings/me`, `GET/PATCH /settings/system`, `GET /audit` |
+| System | `GET /health` (includes `database: ok/unavailable`), `GET /dashboard/summary`, `GET/PUT /settings/me`, `GET/PATCH /settings/system`, `GET /audit` |
 | Users | `PATCH /users/me`, `GET /users`, `GET/PATCH /users/{id}` |
 | Market | `GET /market/symbols`, `GET /market/symbols/{symbol}`, `GET /market/quotes?symbols=`, `GET /market/candles?symbol=&timeframe=&count=&end=` |
 | Account | `GET /account`, `GET /account/positions`, `GET /account/orders`, `GET /trades/history`, `GET /analytics/performance` |
-| Strategies | `GET/POST /strategies`, `GET/PATCH/DELETE /strategies/{id}`, `POST /strategies/{id}/activation` |
+| Strategies | `GET/POST /strategies`, `GET/PATCH/DELETE /strategies/{id}`, `POST /strategies/{id}/activation`, `GET /strategies/{id}/versions` (every saved parameter version, newest first) |
 | Signals and orders | `GET /signals`, `GET /signals/{id}`, `GET/POST /orders`, `GET /orders/{id}`, `POST /positions/{ticket}/close`, `PATCH /positions/{ticket}`, `DELETE /orders/pending/{ticket}` |
 | Risk | `GET/PUT /risk/profile`, `POST /risk/position-size`, `GET /risk/emergency-stop`, `POST /risk/emergency-stop/engage`, `POST /risk/emergency-stop/release` |
 | Notifications | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/read-all`, `PATCH/DELETE /notifications/{id}` |
 | MT5 | `GET /mt5/status`, `POST /mt5/connect` and `/mt5/disconnect` (501 until Phase 5) |
+| MT5 accounts | `GET/POST /mt5/accounts`, `GET/PATCH/DELETE /mt5/accounts/{id}`, `GET /mt5/accounts/{id}/connection-logs`. Passwords are encrypted at rest and never returned (`has_password: true`). Accounts are private to their owner |
 | Analysis | `GET /analysis/{symbol}` (501 until Phase 6), `POST /analysis/{symbol}/ai` (501 until Phase 8) |
 
 ### Data labelling

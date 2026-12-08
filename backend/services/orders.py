@@ -9,7 +9,7 @@ submission, broker confirmation and reconciliation.
 from backend.core.config import Settings
 from backend.core.errors import NotFoundError, TradingDisabledError
 from backend.domain.models import OrderRecord, User
-from backend.repositories.memory import OrderRepository, paginate
+from backend.repositories.sql import OrderRepository
 from backend.schemas.trading import ModifyPositionRequest, OrderRequest
 from backend.services.audit import AuditService
 from backend.services.market import MarketService
@@ -27,9 +27,7 @@ class OrderService:
         self.audit = audit
 
     def list(self, user: User, *, status: str | None, limit: int, offset: int):
-        items = self.repo.find(lambda o: o.owner_id == user.id and (status is None or o.status == status))
-        items.sort(key=lambda o: o.created_at, reverse=True)
-        return paginate(items, limit, offset)
+        return self.repo.search(user.id, status=status, limit=limit, offset=offset)
 
     def get(self, user: User, order_id: str) -> OrderRecord:
         o = self.repo.get(order_id)

@@ -6,14 +6,14 @@ from starlette.websockets import WebSocketDisconnect
 
 from backend.core.config import Settings
 from backend.main import create_app
-from backend.tests.conftest import PASSWORD
+from backend.tests.conftest import PASSWORD, make_settings
 
 WS = "/api/v1/ws"
 
 
 @pytest.fixture
 def settings():
-    return Settings(_env_file=None, mock_tick_interval_seconds=0.05, ws_auth_timeout_seconds=1, ws_max_subscriptions=3)
+    return make_settings(mock_tick_interval_seconds=0.05, ws_auth_timeout_seconds=1, ws_max_subscriptions=3)
 
 
 def token(client, email="ws@example.com"):

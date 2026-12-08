@@ -1,6 +1,6 @@
 from backend.core.errors import NotFoundError
 from backend.domain.models import Notification, User
-from backend.repositories.memory import NotificationRepository, paginate
+from backend.repositories.sql import NotificationRepository
 from backend.schemas.misc import NotificationOut
 
 
@@ -15,17 +15,16 @@ class NotificationService:
         return n
 
     def broadcast(self, user_ids: list[str], **kw) -> None:
-        for uid in user_ids:
-            self.create(uid, **kw)
+        items = [Notification(user_id=uid, **kw) for uid in user_ids]
+        self.repo.add_many(items)  # one transaction for all recipients
+        for n in items:
+            self.events.publish("notifications", NotificationOut.model_validate(n).model_dump(mode="json"), user_id=n.user_id)
 
     def list(self, user: User, *, unread: bool | None, category: str | None, limit: int, offset: int):
-        items = self.repo.find(lambda n: n.user_id == user.id and (unread is None or n.read != unread)
-                               and (category is None or n.category == category))
-        items.sort(key=lambda n: n.created_at, reverse=True)
-        return paginate(items, limit, offset)
+        return self.repo.search(user.id, unread=unread, category=category, limit=limit, offset=offset)
 
     def unread_count(self, user: User) -> int:
-        return self.repo.count(lambda n: n.user_id == user.id and not n.read)
+        return self.repo.unread_count(user.id)
 
     def _own(self, user: User, notification_id: str) -> Notification:
         n = self.repo.get(notification_id)

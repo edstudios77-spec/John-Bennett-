@@ -2,7 +2,7 @@ from datetime import datetime
 
 from backend.core.errors import ConflictError, NotFoundError
 from backend.domain.models import Signal, User
-from backend.repositories.memory import SignalRepository, paginate
+from backend.repositories.sql import SignalRepository
 from backend.schemas.trading import SignalOut
 
 
@@ -27,13 +27,8 @@ class SignalService:
 
     def list(self, user: User, *, symbol=None, strategy_id=None, direction=None,
              since: datetime | None = None, limit: int = 50, offset: int = 0):
-        items = self.repo.find(lambda s: s.owner_id == user.id
-                               and (symbol is None or s.symbol == symbol.upper())
-                               and (strategy_id is None or s.strategy_id == strategy_id)
-                               and (direction is None or s.direction == direction)
-                               and (since is None or s.created_at >= since))
-        items.sort(key=lambda s: s.created_at, reverse=True)
-        return paginate(items, limit, offset)
+        return self.repo.search(user.id, symbol=symbol, strategy_id=strategy_id, direction=direction, since=since,
+                                limit=limit, offset=offset)
 
     def get(self, user: User, signal_id: str) -> Signal:
         s = self.repo.get(signal_id)

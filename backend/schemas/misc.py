@@ -168,3 +168,44 @@ class AuditEntryOut(ApiModel):
     details: dict
     ip: str | None
     request_id: str | None
+
+
+# ---------- MT5 accounts (stored credentials) ----------
+
+class MT5AccountCreate(ApiModel):
+    label: str = Field("", max_length=60)
+    login: int = Field(gt=0, lt=10**12)
+    server: str = Field(min_length=1, max_length=100, pattern=r"^[\w.\-]+$")
+    password: SecretStr = Field(min_length=1, max_length=128, description="Encrypted before storage; never returned")
+    account_type: Literal["DEMO", "LIVE"] = "DEMO"
+    terminal_path: str | None = Field(None, max_length=260)
+
+
+class MT5AccountUpdate(ApiModel):
+    label: str | None = Field(None, max_length=60)
+    server: str | None = Field(None, min_length=1, max_length=100, pattern=r"^[\w.\-]+$")
+    password: SecretStr | None = Field(None, min_length=1, max_length=128, description="Replaces the stored password")
+    terminal_path: str | None = Field(None, max_length=260)
+
+
+class MT5AccountOut(ApiModel):
+    id: str
+    label: str
+    login: int
+    server: str
+    account_type: Literal["DEMO", "LIVE"]
+    terminal_path: str | None
+    has_password: bool = Field(description="A password is stored (encrypted). It is never returned.")
+    last_connected_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConnectionLogOut(ApiModel):
+    id: int
+    event: str
+    success: bool
+    message: str
+    terminal_build: int | None
+    latency_ms: int | None
+    created_at: datetime

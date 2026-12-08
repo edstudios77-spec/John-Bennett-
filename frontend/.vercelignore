@@ -1,0 +1,4 @@
+# Only the static site is deployed.
+tests/
+package.json
+node_modules/

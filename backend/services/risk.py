@@ -9,7 +9,7 @@ import math
 from backend.core.errors import ConflictError
 from backend.core.timeutil import utcnow
 from backend.domain.models import EmergencyStopState, User
-from backend.repositories.memory import EmergencyStopRepository, KeyValueRepository
+from backend.repositories.sql import EmergencyStopRepository, RiskProfileRepository
 from backend.schemas.risk import EmergencyStopOut, PositionSizeRequest, PositionSizeResult, RiskProfile
 from backend.services.audit import AuditService
 from backend.services.market import AccountService, MarketService
@@ -37,7 +37,7 @@ def calculate_position_size(*, equity: float, risk_percent: float, stop_points: 
 
 
 class RiskService:
-    def __init__(self, profiles: KeyValueRepository, emergency: EmergencyStopRepository, market: MarketService,
+    def __init__(self, profiles: RiskProfileRepository, emergency: EmergencyStopRepository, market: MarketService,
                  account: AccountService, audit: AuditService, events, notifications, users):
         self.profiles = profiles
         self.emergency = emergency
@@ -81,7 +81,7 @@ class RiskService:
 
     def _announce(self, state: EmergencyStopState, title: str, severity: str, message: str) -> None:
         self.events.publish("system", {"event": "emergency_stop", "state": EmergencyStopOut.model_validate(state).model_dump(mode="json")})
-        active_ids = [u.id for u in self.users.find(lambda u: u.is_active)]
+        active_ids = self.users.active_ids()
         self.notifications.broadcast(active_ids, category="risk", severity=severity, title=title, message=message)
 
     def engage(self, user: User, reason: str, ip: str | None = None) -> EmergencyStopState:

@@ -1,6 +1,6 @@
 from backend.core.errors import ConflictError, NotFoundError
 from backend.domain.models import Strategy, User
-from backend.repositories.memory import StrategyRepository
+from backend.repositories.sql import StrategyRepository
 from backend.schemas.strategy import StrategyCreate, StrategyUpdate
 from backend.services.audit import AuditService
 from backend.services.market import MarketService
@@ -25,7 +25,7 @@ class StrategyService:
         return s
 
     def create(self, user: User, data: StrategyCreate) -> Strategy:
-        if self.repo.count(lambda s: s.owner_id == user.id) >= MAX_STRATEGIES_PER_USER:
+        if self.repo.count_for_owner(user.id) >= MAX_STRATEGIES_PER_USER:
             raise ConflictError(f"Strategy limit reached ({MAX_STRATEGIES_PER_USER})")
         symbol = self.market.symbol(data.symbol).symbol
         if self.repo.name_taken(user.id, data.name):
@@ -62,6 +62,10 @@ class StrategyService:
             s = self.repo.update(s)
             self.audit.record("strategy.activate" if active else "strategy.deactivate", actor_id=user.id, target=s.id)
         return s
+
+    def versions(self, user: User, strategy_id: str) -> "list[dict]":
+        self.get(user, strategy_id)  # ownership check
+        return self.repo.versions(strategy_id)
 
     def delete(self, user: User, strategy_id: str) -> None:
         s = self.get(user, strategy_id)

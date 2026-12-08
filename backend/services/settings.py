@@ -1,6 +1,6 @@
 from backend.core.config import Settings
 from backend.domain.models import User
-from backend.repositories.memory import KeyValueRepository
+from backend.repositories.sql import SystemSettingsRepository, UserPreferencesRepository
 from backend.schemas.misc import SystemInfo, SystemSettings, SystemSettingsUpdate, UserSettings
 from backend.services.audit import AuditService
 from backend.services.market import MarketService
@@ -9,7 +9,7 @@ SYSTEM_KEY = "__system__"
 
 
 class SettingsService:
-    def __init__(self, settings: Settings, user_settings: KeyValueRepository, system: KeyValueRepository,
+    def __init__(self, settings: Settings, user_settings: UserPreferencesRepository, system: SystemSettingsRepository,
                  market: MarketService, audit: AuditService):
         self.settings = settings
         self.user_settings = user_settings
@@ -40,6 +40,6 @@ class SettingsService:
         current = self.get().model_dump()
         changes = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None and current.get(k) != v}
         current.update(changes)
-        self.system.put(SYSTEM_KEY, current)
+        self.system.put(SYSTEM_KEY, current, updated_by=actor.id)
         self.audit.record("system.settings_update", actor_id=actor.id, target="system", changes=changes)
         return self.info()

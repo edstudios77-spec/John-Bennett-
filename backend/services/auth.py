@@ -1,5 +1,6 @@
 """Registration, login, token refresh with rotation, logout and password changes."""
 
+import contextlib
 from datetime import timedelta
 
 from backend.auth import passwords, tokens
@@ -10,7 +11,7 @@ from backend.core.errors import (
 from backend.core.ratelimit import RateLimiter
 from backend.core.timeutil import utcnow
 from backend.domain.models import RefreshSession, Role, User
-from backend.repositories.memory import SessionRepository, UserRepository
+from backend.repositories.sql import SessionRepository, UserRepository
 from backend.services.audit import AuditService
 
 INVALID_CREDENTIALS = "Invalid email or password"
@@ -18,8 +19,9 @@ INVALID_CREDENTIALS = "Invalid email or password"
 
 class AuthService:
     def __init__(self, settings: Settings, users: UserRepository, sessions: SessionRepository, audit: AuditService,
-                 system_settings):
+                 system_settings, uow=contextlib.nullcontext):
         self.settings = settings
+        self.uow = uow  # unit of work: makes token rotation atomic
         self.users = users
         self.sessions = sessions
         self.audit = audit
@@ -91,27 +93,39 @@ class AuthService:
                 "refresh_expires_at": session.expires_at, "session": session}
 
     def refresh(self, refresh_token: str, *, ip: str = "", user_agent: str = "") -> tuple[User, dict]:
-        session = self.sessions.get_by_token_hash(tokens.hash_token(refresh_token))
+        """Rotate a refresh token. Runs as one transaction with the session row locked, so two
+        concurrent refreshes with the same token cannot both succeed."""
         now = utcnow()
-        if session is None:
-            raise AuthenticationError("Invalid refresh token")
-        if session.revoked_at is not None:
-            # A rotated (already used) token was presented again: likely theft. Revoke the whole family.
-            revoked = self.sessions.revoke_family(session.family_id, now)
+        with self.uow():
+            session = self.sessions.get_by_token_hash(tokens.hash_token(refresh_token), for_update=True)
+            if session is None:
+                outcome = ("invalid", None)
+            elif session.revoked_at is not None:
+                # A rotated (already used) token was presented again: likely theft. Revoke the whole family.
+                outcome = ("reuse", self.sessions.revoke_family(session.family_id, now))
+            elif session.expires_at <= now:
+                outcome = ("expired", None)
+            else:
+                user = self.users.get(session.user_id)
+                if not user or not user.is_active:
+                    self.sessions.revoke_family(session.family_id, now)
+                    outcome = ("inactive", None)
+                else:
+                    pair = self._issue(user, family_id=session.family_id, ip=ip, user_agent=user_agent)
+                    session.revoked_at = now
+                    session.replaced_by = pair["session"].id
+                    self.sessions.update(session)
+                    outcome = ("ok", (user, pair))
+        # Errors are raised after the transaction commits, so revocations are kept.
+        kind, value = outcome
+        if kind == "ok":
+            return value
+        if kind == "reuse":
             self.audit.record("auth.refresh_reuse", actor_id=session.user_id, target=session.family_id, outcome="denied",
-                              ip=ip, revoked_sessions=revoked)
+                              ip=ip, revoked_sessions=value)
             raise AuthenticationError("Refresh token already used; session revoked. Please log in again.")
-        if session.expires_at <= now:
-            raise AuthenticationError("Refresh token expired")
-        user = self.users.get(session.user_id)
-        if not user or not user.is_active:
-            self.sessions.revoke_family(session.family_id, now)
-            raise AuthenticationError("Account is not active")
-        pair = self._issue(user, family_id=session.family_id, ip=ip, user_agent=user_agent)
-        session.revoked_at = now
-        session.replaced_by = pair["session"].id
-        self.sessions.update(session)
-        return user, pair
+        raise AuthenticationError({"invalid": "Invalid refresh token", "expired": "Refresh token expired",
+                                   "inactive": "Account is not active"}[kind])
 
     def logout(self, refresh_token: str, *, actor_id: str) -> None:
         session = self.sessions.get_by_token_hash(tokens.hash_token(refresh_token))
@@ -153,7 +167,7 @@ class AuthService:
         # Tokens issued before a logout-all / password change are rejected once their session family is revoked.
         family = claims.get("sid")
         if family:
-            live = self.sessions.count(lambda s: s.family_id == family and s.revoked_at is None)
+            live = self.sessions.count_live_in_family(family)
             if live == 0:
                 raise AuthenticationError("Session has ended")
         return user, claims

@@ -1,0 +1,22 @@
+# Local MySQL 8 for development. Not for production: the passwords below are placeholders.
+#   docker compose up -d mysql
+#   DATABASE_URL=mysql+pymysql://trading:change-me-local-only@127.0.0.1:3306/trading?charset=utf8mb4
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: change-me-local-root
+      MYSQL_DATABASE: trading
+      MYSQL_USER: trading
+      MYSQL_PASSWORD: change-me-local-only
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+00:00"]
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 20
+volumes:
+  mysql-data:

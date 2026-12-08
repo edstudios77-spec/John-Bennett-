@@ -157,3 +157,10 @@ class StrategyOut(ApiModel):
 
 class StrategyActivation(ApiModel):
     active: bool
+
+
+class StrategyVersionOut(ApiModel):
+    version: int
+    parameters: StrategyConfig
+    created_by: str | None
+    created_at: datetime

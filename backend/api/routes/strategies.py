@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Response, status
 from backend.api.deps import current_user, get_services, require_trader
 from backend.domain.models import User
 from backend.schemas.common import ERRORS_AUTH, ERRORS_NOT_FOUND, ERRORS_VALIDATION, ErrorResponse
-from backend.schemas.strategy import StrategyActivation, StrategyCreate, StrategyOut, StrategyUpdate
+from backend.schemas.strategy import StrategyActivation, StrategyVersionOut, StrategyCreate, StrategyOut, StrategyUpdate
 from backend.services.container import Services
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
@@ -41,3 +41,9 @@ def set_activation(strategy_id: str, body: StrategyActivation, user: User = Depe
 def delete_strategy(strategy_id: str, user: User = Depends(require_trader), services: Services = Depends(get_services)):
     services.strategies.delete(user, strategy_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{strategy_id}/versions", response_model=list[StrategyVersionOut],
+            summary="Every saved version of the strategy's parameters, newest first", responses={**ERRORS_AUTH, **ERRORS_NOT_FOUND})
+def strategy_versions(strategy_id: str, user: User = Depends(current_user), services: Services = Depends(get_services)):
+    return services.strategies.versions(user, strategy_id)

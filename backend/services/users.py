@@ -1,7 +1,7 @@
 from backend.core.errors import PermissionDeniedError, ValidationFailedError
 from backend.core.timeutil import utcnow
 from backend.domain.models import Role, User
-from backend.repositories.memory import SessionRepository, UserRepository, paginate
+from backend.repositories.sql import SessionRepository, UserRepository
 from backend.services.audit import AuditService
 
 
@@ -12,7 +12,7 @@ class UserService:
         self.audit = audit
 
     def list(self, limit: int, offset: int):
-        return paginate(sorted(self.users.find(), key=lambda u: u.created_at), limit, offset)
+        return self.users.page(limit, offset)
 
     def get(self, user_id: str) -> User:
         return self.users.require(user_id)
@@ -30,7 +30,7 @@ class UserService:
         if target.id == actor.id and (role not in (None, target.role) or is_active is False):
             raise PermissionDeniedError("You cannot change your own role or deactivate yourself")
         removing_admin = target.role == Role.ADMIN and ((role is not None and role != Role.ADMIN) or is_active is False)
-        if removing_admin and self.users.count(lambda u: u.role == Role.ADMIN and u.is_active) <= 1:
+        if removing_admin and self.users.count_active_admins() <= 1:
             raise ValidationFailedError("At least one active administrator is required")
         if display_name is not None:
             target.display_name, changes["display_name"] = display_name.strip(), display_name.strip()

@@ -2,7 +2,7 @@ import logging
 
 from backend.core.context import request_id_var
 from backend.domain.models import AuditEntry
-from backend.repositories.memory import AuditRepository, paginate
+from backend.repositories.sql import AuditRepository
 
 logger = logging.getLogger("backend.audit")
 
@@ -22,6 +22,4 @@ class AuditService:
         return entry
 
     def list(self, *, action: str | None = None, actor_id: str | None = None, limit: int = 50, offset: int = 0):
-        items = self.repo.find(lambda e: (action is None or e.action.startswith(action)) and (actor_id is None or e.actor_id == actor_id))
-        items.sort(key=lambda e: e.created_at, reverse=True)
-        return paginate(items, limit, offset)
+        return self.repo.search(action_prefix=action, actor_id=actor_id, limit=limit, offset=offset)

@@ -59,6 +59,23 @@ class Settings(BaseSettings):
     data_mode: DataMode = DataMode.MOCK
     mock_tick_interval_seconds: float = Field(default=1.0, ge=0.05)
 
+    # --- Database ---
+    # MySQL in staging/production, e.g. mysql+pymysql://user:pass@host:3306/trading?charset=utf8mb4
+    # Unset in development: a local SQLite file (data/dev.sqlite3) so the app runs without a server.
+    database_url: SecretStr | None = None
+    db_pool_size: int = Field(default=5, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout_seconds: int = Field(default=10, ge=1)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60)  # below MySQL's wait_timeout
+    db_echo: bool = False
+    # Apply pending migrations at startup. Default: on in development, off elsewhere
+    # (there, run `alembic upgrade head` as a deliberate deployment step).
+    db_auto_migrate: bool | None = None
+
+    # Encrypts stored MT5 passwords (Fernet). Comma-separated: the first key encrypts,
+    # all keys decrypt, which allows rotation. Required outside development.
+    credentials_keys: SecretStr | None = None
+
     # --- WebSocket ---
     ws_auth_timeout_seconds: float = Field(default=10.0, gt=0)
     ws_max_subscriptions: int = Field(default=50, ge=1)
@@ -101,6 +118,10 @@ class Settings(BaseSettings):
             problems.append("DATA_MODE=mock is only allowed in development (no fabricated data outside dev)")
         if "*" in self.cors_origin_list:
             problems.append("CORS_ORIGINS must not contain '*'")
+        if not self.resolved_database_url().startswith("mysql"):
+            problems.append("DATABASE_URL must point to MySQL")
+        if not self.credentials_keys:
+            problems.append("CREDENTIALS_KEYS must be set (encrypts stored MT5 passwords)")
         if problems:
             raise ValueError(f"Unsafe configuration for {self.app_env.value}: " + "; ".join(problems))
         return self
@@ -112,6 +133,15 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env == Environment.DEVELOPMENT
+
+    def resolved_database_url(self) -> str:
+        if self.database_url:
+            return self.database_url.get_secret_value()
+        return f"sqlite:///{PROJECT_ROOT / 'data' / 'dev.sqlite3'}"
+
+    @property
+    def auto_migrate(self) -> bool:
+        return self.is_development if self.db_auto_migrate is None else self.db_auto_migrate
 
     def resolved_secret_key(self) -> str:
         """The JWT signing key. Generated once per process in development if unset."""
