@@ -1,0 +1,6 @@
+# Runtime dependencies for the FastAPI backend.
+# Later phases add SQLAlchemy, Alembic, MySQL driver, pandas, MetaTrader5, etc.
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4

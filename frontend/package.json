@@ -1,0 +1,9 @@
+{
+  "name": "ai-mt5-trading-frontend",
+  "private": true,
+  "type": "module",
+  "description": "Static HTML/CSS/JS frontend. No build step; package.json only configures tests.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
