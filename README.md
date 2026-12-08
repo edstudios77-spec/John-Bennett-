@@ -4,11 +4,13 @@ A web-based trading platform that connects to MetaTrader 5. It is planned to
 provide market analysis, rule-based strategies, AI-assisted signal review, an
 independent risk manager and automated execution.
 
-> **Status: Phase 2 of 12 (interface).** The full interface is built, with all
-> 13 pages. Everything it shows except the backend status is **generated sample data**,
-> labelled as such on screen. No MT5 connection, real market data or order
-> execution exists yet. Live trading is disabled by default and must stay
-> disabled until all safety phases have passed.
+> **Status: Phase 3 of 12 (backend API).** The interface (13 pages) and a REST + WebSocket API
+> with authentication, roles, validation, audit logging and an emergency stop are built.
+> Market and account data are **generated mock data**, labelled `source: MOCK` and
+> `is_live: false` everywhere. No MT5 connection, real market data or order execution exists yet:
+> order endpoints validate and audit requests, then refuse them. Data is kept in memory
+> until the MySQL phase (4), so it resets when the server restarts. Live trading is disabled
+> by default and must stay disabled until all safety phases have passed.
 
 ## Architecture
 
@@ -27,9 +29,16 @@ The Python backend is the single authority for order execution. See
 ```
 .
 ├── backend/              FastAPI application (Python package)
-│   ├── api/              HTTP routers only
-│   │   └── routes/       one module per API area
-│   ├── core/             configuration, logging
+│   ├── api/              HTTP layer: routers, auth dependencies
+│   │   └── routes/       one module per API area, plus the WebSocket endpoint
+│   ├── core/             configuration, logging, errors, middleware, rate limiting
+│   ├── auth/             password hashing (Argon2id) and tokens (JWT)
+│   ├── schemas/          Pydantic request/response contracts
+│   ├── services/         business logic (auth, market, strategies, risk, orders, ...)
+│   ├── repositories/     data access (in memory now; SQLAlchemy in Phase 4)
+│   ├── domain/           internal data models
+│   ├── engine/           trading core; market_data/ has the mock provider
+│   ├── websocket/        connection manager and channel publishing
 │   ├── mt5/              MT5 connector (Phase 5)
 │   ├── tests/            pytest suite
 │   ├── main.py           app factory / ASGI entry point
@@ -49,7 +58,7 @@ The Python backend is the single authority for order execution. See
 │   ├── assets/
 │   └── tests/            unit tests (node:test) and e2e/ browser smoke test
 ├── mt5/experts/          optional MQL5 code (only if ever needed)
-├── docs/                 architecture and progress documentation
+├── docs/                 architecture, API reference and progress documentation
 ├── scripts/              operational scripts (later phases)
 ├── requirements.txt      runtime Python dependencies
 ├── requirements-dev.txt  + test dependencies
@@ -120,6 +129,13 @@ uvicorn backend.main:app --reload
 
 - Health check: http://127.0.0.1:8000/api/v1/health
 - API docs (Swagger): http://127.0.0.1:8000/api/v1/docs
+- API conventions, errors, roles and the WebSocket protocol: [docs/api.md](docs/api.md)
+
+To try the API in Swagger: open the docs and register with **POST /auth/register**
+(the first account becomes admin). Log in with **POST /auth/login**, copy the
+`access_token`, and paste it into **Authorize**. Without `SECRET_KEY` in `.env`,
+development uses a random key, so you need to log in again after each restart.
+Accounts and data are held in memory until Phase 4, so they also reset on restart.
 
 **Frontend** (http://localhost:5500), in a second terminal:
 
@@ -133,8 +149,8 @@ status card, with **Check again**, is under **Settings → System status**.
 The purple banner and "Sample" badges mark generated data. The **MT5 offline**
 badge is real: no terminal is connected until Phase 5.
 
-The interface works even when the backend is offline, because Phase 2 pages use
-browser-side sample data. Strategies, risk profile, notifications and settings
+The interface works even when the backend is offline, because its pages still use
+browser-side sample data. They switch to the API in Phase 4, together with persistent storage. Strategies, risk profile, notifications and settings
 you edit are saved in the browser's localStorage. Reset them under
 **Settings → Local data**.
 
@@ -178,9 +194,17 @@ npm run test:e2e
 | `APP_NAME` | AI MT5 Trading Platform | Display name |
 | `APP_ENV` | development | development, staging or production |
 | `LOG_LEVEL` | INFO | DEBUG, INFO, WARNING, ERROR |
+| `LOG_FORMAT` | text | text, or json for servers |
 | `API_HOST` / `API_PORT` | 127.0.0.1 / 8000 | Bind address for `python -m backend` |
 | `API_PREFIX` | /api/v1 | Prefix for every API route |
-| `CORS_ORIGINS` | localhost:5500 and 127.0.0.1:5500 | Comma-separated allowed frontend origins |
+| `CORS_ORIGINS` | localhost:5500 and 127.0.0.1:5500 | Comma-separated allowed frontend origins (also checked for WebSockets). `*` is refused outside development |
+| `SECRET_KEY` | (random in development) | Signs access tokens. Required, 32+ characters, in staging and production |
+| `ACCESS_TOKEN_MINUTES` / `REFRESH_TOKEN_DAYS` | 15 / 7 | Token lifetimes |
+| `ALLOW_REGISTRATION` | true | Initial value. Admins can change it at runtime |
+| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW_SECONDS` | 10 / 300 | Failed logins allowed per IP and email in the window |
+| `DATA_MODE` | mock | `mock`: generated data, development only. `mt5`: the connector (Phase 5) |
+| `MOCK_TICK_INTERVAL_SECONDS` | 1.0 | How often mock quotes stream over WebSocket |
+| `WS_AUTH_TIMEOUT_SECONDS` / `WS_MAX_SUBSCRIPTIONS` | 10 / 50 | WebSocket limits |
 | `LIVE_TRADING_ENABLED` | false | Safety flag. Must stay false until Phase 12 checks pass |
 
 ## Disclaimer

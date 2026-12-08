@@ -22,10 +22,26 @@
 
 ## Backend layout conventions
 
-- `backend/api/routes/*`: thin routers. Validate input, call a service, return a schema.
-- `backend/core/`: configuration (`Settings`, read from `.env`) and logging.
-- Business logic goes in service and engine modules, never in routers (from Phase 3).
-- `create_app(settings)` builds the app, so tests can inject their own settings.
+Requests flow **route → service → repository**, and each layer only talks to the next one:
+
+| Package | Holds | Rule |
+|---|---|---|
+| `api/routes/*` | Routers | Thin: declare the contract (schemas, status codes, documented errors), check the role, call one service |
+| `api/deps.py` | Dependencies | `current_user`, `require_trader`, `require_admin`, `get_services` |
+| `schemas/` | Pydantic models | Every request and response. Validation lives here (ranges, cross-field rules) |
+| `services/` | Business logic | Ownership checks, idempotency, audit entries, events. No HTTP types |
+| `repositories/` | Data access | In memory and thread-safe now. Phase 4 swaps in SQLAlchemy behind the same methods |
+| `domain/` | Internal models | Dataclasses the services and repositories exchange |
+| `engine/market_data/` | `MarketDataProvider` | `MockMarketDataProvider` now; the MT5 connector implements the same interface in Phase 5 |
+| `websocket/` | `ConnectionManager` | Channels and thread-safe `publish()` |
+| `core/` | Cross-cutting | Settings, logging (text/JSON with request IDs), errors, middleware, rate limiting |
+
+- `create_app(settings, services=None)` builds the app. `build_services(settings)` is the single place where
+  dependencies are wired, so tests inject settings or replacement services.
+- Errors are raised as `AppError` subclasses and rendered by one handler into the standard envelope.
+- Sensitive actions (login, password change, role change, risk-profile change, emergency stop, order attempts,
+  MT5 connect) write an append-only audit entry. Passwords never appear in it.
+- Settings refuse unsafe production setups at startup: mock data, a missing or short `SECRET_KEY`, or a `*` CORS origin.
 
 ## Frontend layout conventions
 

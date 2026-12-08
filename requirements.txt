@@ -1,6 +1,9 @@
 # Runtime dependencies for the FastAPI backend.
-# Later phases add SQLAlchemy, Alembic, MySQL driver, pandas, MetaTrader5, etc.
+# Later phases add SQLAlchemy, Alembic, a MySQL driver, pandas, MetaTrader5, etc.
 fastapi==0.165.2
 uvicorn[standard]==0.56.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
+email-validator==2.4.0     # EmailStr validation
+PyJWT==2.15.1              # access tokens (HS256)
+argon2-cffi==25.1.0        # password hashing (Argon2id)

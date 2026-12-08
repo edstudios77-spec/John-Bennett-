@@ -4,8 +4,8 @@
 |---|---|---|
 | 1 | Project foundation | ✅ Complete |
 | 2 | UI/UX and dashboard | ✅ Complete |
-| 3 | Backend and API | ⏳ Next |
-| 4 | MySQL database | Not started |
+| 3 | Backend and API | ✅ Complete |
+| 4 | MySQL database | ⏳ Next |
 | 5 | MT5 integration | Not started |
 | 6 | Market analysis engine | Not started |
 | 7 | Trading strategy engine | Not started |
@@ -14,6 +14,65 @@
 | 10 | Automated trade execution | Not started |
 | 11 | Backtesting and demo testing | Not started |
 | 12 | Deployment and production | Not started |
+
+## Phase 3: Backend and API
+
+**Delivered**
+
+- 48 documented paths covering authentication, users, dashboard, MT5 status, market data, account data,
+  history, analytics, strategies, signals, orders, risk, notifications, settings, analysis and audit.
+  Swagger at `/api/v1/docs`; conventions in [api.md](api.md).
+- Layering: routes → services → repositories, wired in one container (`services/container.py`).
+- Authentication:
+  - Argon2id password hashing with strength rules.
+  - 15-minute JWT access tokens and rotating 7-day refresh tokens, stored hashed. Reusing a refresh token ends the session.
+  - Logout, logout-all and password change end sessions at once.
+  - Login rate limiting and closable registration.
+- Roles: viewer, trader and admin. The first account is admin. An admin can't demote themselves, and the last admin can't be removed.
+- One error envelope with request IDs. Unhandled errors return 500 without internals.
+- Structured logging (text or JSON) with a request ID on every line, and security headers (HSTS outside development).
+- WebSocket `/api/v1/ws`:
+  - Authenticates in the first message, never the URL.
+  - Checks the Origin header and limits subscriptions.
+  - Channels: quotes, account and system (shared); notifications and signals (per user).
+  - Closes when the token expires; clients can re-authenticate in place.
+- Development data mode: deterministic mock market and account data, labelled `source: MOCK`, `is_live: false`
+  in every response and WebSocket message. Staging and production refuse to start in mock mode.
+- Risk endpoints:
+  - Risk profile with cross-field validation.
+  - Position-size calculator that rounds down and warns.
+  - Emergency stop: any trader can engage it, only an admin can release it (with an explicit acknowledgement), and everyone is notified.
+- Orders, close, modify and cancel are fully validated (SL/TP sides, price rules, idempotency key) and audited,
+  then refused with `TRADING_DISABLED`. The emergency stop takes precedence and returns `EMERGENCY_STOP_ACTIVE`.
+- MT5 connect, technical analysis and AI analysis answer `501 FEATURE_NOT_AVAILABLE` with the phase that
+  delivers them, rather than pretending.
+
+**Verified**
+
+- 74 backend tests pass (`pytest`):
+  - Auth: registration, login, wrong credentials, rate limit, forged and expired tokens, refresh rotation and
+    reuse detection, logout and logout-all, password change, deactivation.
+  - Roles, the error envelope, and that the OpenAPI document lists every route with a summary and success response.
+  - Mock labelling, strategies (CRUD, validation, ownership), risk sizing and profile rules, emergency stop,
+    refused orders and their audit, notifications, signals, settings.
+  - WebSocket: bad token, wrong first message, timeout, origin, subscriptions, streamed quotes,
+    private events, re-auth after logout.
+  - Production-config refusal.
+- A live-server smoke test over real HTTP and WebSocket: register, login, quotes, refused order, docs,
+  and streamed quotes and account updates.
+- The 43 frontend unit tests still pass.
+
+**Fixed during verification**
+
+- Role changes from the admin API failed (request enums arrive as strings). Now coerced.
+- A market BUY with its stop-loss above its take-profit passed validation. Now rejected for both sides.
+- Any trader could release the emergency stop. Release now needs an admin.
+
+**Not in this phase (by design)**
+
+- Persistence: repositories are in memory, so data resets on restart. MySQL arrives in Phase 4.
+- The frontend still shows browser-side sample data. It switches to the API in Phase 4, once data persists.
+- No MT5 connection, analysis engine, strategy evaluation, AI or execution. Those are Phases 5–10.
 
 ## Phase 2: UI/UX and dashboard
 
