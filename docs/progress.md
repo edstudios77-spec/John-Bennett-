@@ -5,8 +5,8 @@
 | 1 | Project foundation | ✅ Complete |
 | 2 | UI/UX and dashboard | ✅ Complete |
 | 3 | Backend and API | ✅ Complete |
-| 4 | MySQL database | ⏳ Next |
-| 5 | MT5 integration | Not started |
+| 4 | MySQL database | ✅ Complete |
+| 5 | MT5 integration | ⏳ Next |
 | 6 | Market analysis engine | Not started |
 | 7 | Trading strategy engine | Not started |
 | 8 | AI intelligence engine | Not started |
@@ -14,6 +14,74 @@
 | 10 | Automated trade execution | Not started |
 | 11 | Backtesting and demo testing | Not started |
 | 12 | Deployment and production | Not started |
+
+## Phase 4: MySQL database
+
+**Delivered**
+
+- The 20 tables from the brief, as SQLAlchemy 2 models with foreign keys, unique keys, check constraints
+  and indexes on the queried columns. Details in [database.md](database.md).
+- Storage rules:
+  - DECIMAL for money, prices and volumes.
+  - UTC timestamps; naive datetimes are rejected.
+  - A source/environment column on every market and trading row (MOCK, MT5_DEMO, MT5_LIVE, BACKTEST, PAPER).
+- Alembic initial migration:
+  - Verified upgrade → downgrade → upgrade on MySQL 8.4 and SQLite.
+  - `alembic check` confirms the models and the migrations agree.
+  - Development migrates at startup. Staging and production refuse to start on an old schema.
+- Connections and transactions:
+  - Connection pool with pre-ping and recycling.
+  - Every repository call is a transaction; multi-step operations use a unit of work.
+  - Deadlocks and lost connections are retried.
+  - Unique, foreign-key and CHECK violations return 409. An unreachable database returns 503 and leaves nothing half-written.
+  - `/health` reports the database.
+- The API's repositories now use the database, so data survives restarts:
+  users, sessions, strategies, signals, orders, notifications, risk profiles, preferences, system settings,
+  **the emergency stop** and the audit log.
+- Strategy parameters are versioned (`GET /strategies/{id}/versions`), and each signal records the version it came from.
+- Refresh-token rotation is one locked transaction, so a token can't be used twice concurrently.
+- MT5 accounts (`/mt5/accounts`):
+  - Passwords are encrypted with keys from the environment and bound to their own row.
+  - They are never returned, logged or audited, and are stored apart from `users`.
+  - Keys can be rotated. Accounts are private to their owner.
+- CRUD repositories for the later-phase tables: candles (idempotent upsert), indicators, AI analyses, positions,
+  executions, history, performance metrics and connection logs.
+- `python -m backend.db.seed` adds development data. It can be run repeatedly and refuses to run outside development.
+- `docker-compose.yml` starts a local MySQL.
+- Frontend deployed to Vercel as a static site, with security headers (see the README's Deployment section).
+
+**Verified**
+
+- 108 backend tests pass on SQLite, and the same suite passes against **MySQL 8.4**
+  (`TEST_DATABASE_URL`, 2 SQLite-only tests skipped). The 31 new database tests cover:
+  - the exact table set, matching models and migrations, the migration round trip, and key indexes;
+  - persistence across an app restart;
+  - parameter versioning, duplicate-signal and idempotency keys enforced by the database, foreign keys,
+    cascades, and audit entries outliving deleted users;
+  - decimal round-trips and UTC conversion;
+  - rollback of a whole unit of work, no partial writes, retries, and 503 when the database is down;
+  - password hashing, MT5 encryption (row binding, rotation, privacy);
+  - the later-phase tables and the seed script.
+- Live restart test on MySQL: the server was started, wrote data, was stopped completely and started again.
+  Login, the strategy, the encrypted MT5 account, the active emergency stop and the audit trail were all still there.
+- The 21/21 browser smoke test passes with the exact security headers used on Vercel.
+- The deployed site returns 200 with those headers; test files are not deployed.
+
+**Fixed during verification**
+
+- MySQL reports CHECK-constraint violations as "operational" errors, so they came back as 503. They now return 409.
+  Values too long for a column return 422. SQLite had hidden this.
+- The MySQL downgrade failed (indexes were dropped before the tables whose foreign keys need them). The downgrade now drops tables only.
+- Importing `backend.main` created the development database. The app is now built by a factory
+  (`uvicorn backend.main:create_app --factory`).
+- A strict `style-src` CSP blocked the chart library's inline styles. Styles now allow inline; scripts stay `'self'` only.
+
+**Not in this phase**
+
+- The web interface still runs on browser-side sample data. Wiring its pages to the API moves to Phase 5,
+  when the data behind it is real MT5 data rather than mock data.
+- No backend is deployed. It needs MySQL and, for MT5, a Windows machine (Phase 12).
+  The Vercel site therefore shows "API offline" unless a backend runs on the viewer's own computer.
 
 ## Phase 3: Backend and API
 

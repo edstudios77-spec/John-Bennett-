@@ -244,6 +244,18 @@ npm run test:e2e
 | `WS_AUTH_TIMEOUT_SECONDS` / `WS_MAX_SUBSCRIPTIONS` | 10 / 50 | WebSocket limits |
 | `LIVE_TRADING_ENABLED` | false | Safety flag. Must stay false until Phase 12 checks pass |
 
+## Deployment
+
+**Frontend preview (public): https://ai-mt5-trading-platform.vercel.app**
+
+Vercel project `ai-mt5-trading-platform`, serving `frontend/` as a static site with no build step.
+`frontend/vercel.json` sets the security headers: CSP, no framing, nosniff, referrer and permissions policies.
+`frontend/.vercelignore` keeps tests out of the deployment.
+
+What the preview shows: the full interface with its **sample data** (clearly labelled). The topbar says
+**API offline**, because the backend is not deployed. The backend needs MySQL and, from Phase 5, the MT5
+terminal on Windows. It is deployed to a Windows VPS in Phase 12, and the frontend's `api-base-url` is then pointed at it.
+
 ## Disclaimer
 
 Trading carries risk. Backtests and demo results do not guarantee future
